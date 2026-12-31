@@ -65,6 +65,15 @@ Threat-Op is a military-themed cybersecurity desktop application and screensaver
 - Node.js (LTS)
 - ClamAV for Windows
 
+### Add your free OTX key
+
+Live threat intel uses your own AlienVault OTX key. Threat-Op asks for it the first time you open the app:
+
+1. Click **Get a free key** and sign in or create a free OTX account.
+2. Copy your key and paste it into Threat-Op.
+
+The key is saved only on your computer. The screensaver uses the same key. To change it later, click **OTX key** in the app. Scanning works without a key.
+
 ### Install ClamAV
 ```powershell
 # Option A: Direct download

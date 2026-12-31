@@ -143,7 +143,6 @@
 <div class="scan-bar"><div class="scan-bar-fill" id="scan-bar-fill"></div></div>
 
 <script>
-var OTX_KEY = 'f2d04de83c3023d73cebf7e18f715964a54bd51187dbcba616ab76b38c7f14d0';
 var state = { fileCount:0, threatCount:0, sweepAngle:0, blips:[], mapBlips:[], arcs:[], canvasSize:0, offscreenMap:null, topoLoaded:false };
 
 // ── Clock ─────────────────────────────────────────────────────────────────
@@ -312,9 +311,13 @@ var HOTSPOTS=[[38,-97],[60,100],[35,105],[51,10],[54,-2],[46,2],[36,138],[-15,-4
 var COUNTRY_COORDS={'United States':[38,-97],'Russia':[60,100],'China':[35,105],'Germany':[51,10],'United Kingdom':[54,-2],'France':[46,2],'Japan':[36,138],'Brazil':[-15,-47],'India':[20,77],'Iran':[32,53],'Ukraine':[49,32],'South Korea':[37,128],'Mexico':[23,-102],'Singapore':[1,104],'Israel':[31,35],'Turkey':[39,35],'Australia':[-25,133],'Canada':[56,-106]};
 
 function fetchOTX() {
-  fetch('https://otx.alienvault.com/api/v1/pulses/subscribed?limit=10',{headers:{'X-OTX-API-KEY':OTX_KEY}})
-    .then(function(r){return r.json();})
-    .then(function(data) {
+  window.screensaver.otxFetch()
+    .then(function(result) {
+      if (!result.ok) {
+        addLog(result.reason==='no-key'?'Add an OTX key in the Threat-Op app':result.reason==='rejected'?'OTX key rejected':'OTX offline','');
+        return;
+      }
+      var data=result.data;
       var list=document.getElementById('otx-list'); list.innerHTML='';
       (data.results||[]).slice(0,8).forEach(function(pulse) {
         var row=document.createElement('div'); row.className='otx-row';

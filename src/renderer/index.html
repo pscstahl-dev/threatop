@@ -92,6 +92,15 @@
   .btn-locate { font-family:var(--font); font-size:9px; letter-spacing:0.1em; border:1px solid var(--border); background:transparent; color:var(--text-dim); padding:3px 8px; cursor:pointer; }
   .btn-locate:hover { border-color:var(--blue); color:var(--blue); }
   .section-label { font-size:9px; letter-spacing:0.15em; color:var(--text-dim); text-transform:uppercase; padding:0 2px; }
+  .otx-key-btn { margin-left:auto; font-family:var(--font); font-size:9px; letter-spacing:0.1em; border:1px solid var(--border); background:transparent; color:var(--text-dim); padding:2px 8px; cursor:pointer; }
+  .otx-key-btn:hover { border-color:var(--blue); color:var(--blue); }
+  .otx-modal { display:none; position:fixed; inset:0; background:rgba(2,8,16,0.88); z-index:90; align-items:center; justify-content:center; }
+  .otx-modal.visible { display:flex; }
+  .otx-dialog { width:480px; background:var(--panel); border:1px solid var(--blue); padding:24px; display:flex; flex-direction:column; gap:14px; line-height:1.6; }
+  .otx-dialog h2 { font-size:14px; color:var(--blue); letter-spacing:0.1em; }
+  .otx-dialog input { font-family:var(--font); font-size:12px; background:var(--bg); color:var(--text); border:1px solid var(--border); padding:10px; width:100%; user-select:text; }
+  .otx-dialog input:focus { outline:1px solid var(--blue); }
+  .otx-message { color:var(--amber); font-size:12px; min-height:19px; }
 </style>
 </head>
 <body>
@@ -155,15 +164,27 @@
   <div class="panel">
     <div class="panel-header">Local threats</div>
     <div class="threat-feed" id="threat-feed"><div class="empty-state">No threats detected</div></div>
-    <div class="panel-header">Live OTX intel</div>
+    <div class="panel-header">Live OTX intel<button class="otx-key-btn" id="btn-otx-key">OTX key</button></div>
     <div class="otx-feed" id="otx-feed"><div class="empty-state">Fetching threat intel...</div></div>
   </div>
 </div>
 
-<script>
-var OTX_KEY = 'f2d04de83c3023d73cebf7e18f715964a54bd51187dbcba616ab76b38c7f14d0';
-var OTX_BASE = 'https://otx.alienvault.com/api/v1';
+<div class="otx-modal" id="otx-modal" role="dialog" aria-modal="true" aria-labelledby="otx-title">
+  <div class="otx-dialog">
+    <h2 id="otx-title">Turn on live threat intel</h2>
+    <p>The live threat feed needs your own free AlienVault OTX key. Scanning works without it.</p>
+    <p>Get a key, copy it, then paste it below. It's saved only on this computer and sent only to AlienVault.</p>
+    <input type="password" id="otx-key-input" aria-label="AlienVault OTX key" placeholder="Paste your OTX key" autocomplete="off" spellcheck="false">
+    <div class="otx-message" id="otx-message" role="status"></div>
+    <div class="btn-row">
+      <button class="btn btn-primary" id="btn-otx-save">Save key</button>
+      <button class="btn" id="btn-otx-get">Get a free key</button>
+      <button class="btn" id="btn-otx-skip">Not now</button>
+    </div>
+  </div>
+</div>
 
+<script>
 // ── Platform detection ────────────────────────────────────────────────────
 var IS_LINUX = window.warroom && window.warroom.platform === 'linux';
 var ROOT_PATH = IS_LINUX ? '/' : 'C:\\';
@@ -475,10 +496,24 @@ function spawnAttackArc(fromCoords, toCoords, type) {
   spawnArc(fromCoords[0], fromCoords[1], toCoords[0], toCoords[1], color);
 }
 
+function showOTXUnavailable(reason) {
+  var text = {
+    'no-key':   ['OTX KEY NEEDED', 'Add your free OTX key to see live threats'],
+    'rejected': ['OTX KEY REJECTED', 'AlienVault did not accept your OTX key'],
+    'offline':  ['OTX OFFLINE', 'Could not reach AlienVault. Retrying in 5 minutes']
+  }[reason];
+  var badge=document.getElementById('otx-badge');
+  badge.textContent=text[0]; badge.classList.remove('live');
+  document.getElementById('metric-otx').textContent='--';
+  document.getElementById('otx-feed').innerHTML='<div class="empty-state">'+text[1]+'</div>';
+  log(text[1], reason==='no-key'?'info':'error');
+}
+
 function fetchOTX() {
-  fetch(OTX_BASE+'/pulses/subscribed?limit=20',{headers:{'X-OTX-API-KEY':OTX_KEY}})
-    .then(function(res){return res.json();})
-    .then(function(data) {
+  window.warroom.otxFetch()
+    .then(function(result) {
+      if (!result.ok) { showOTXUnavailable(result.reason); return; }
+      var data=result.data;
       document.getElementById('otx-badge').textContent='OTX LIVE';
       document.getElementById('otx-badge').classList.add('live');
       document.getElementById('metric-otx').textContent=data.count||(data.results&&data.results.length)||'--';
@@ -765,6 +800,38 @@ document.querySelectorAll('.mode-btn').forEach(function(btn) {
   });
 });
 
+// ── OTX key ───────────────────────────────────────────────────────────────
+function openOTXDialog() {
+  document.getElementById('otx-key-input').value='';
+  document.getElementById('otx-message').textContent='';
+  document.getElementById('otx-modal').classList.add('visible');
+  document.getElementById('otx-key-input').focus();
+}
+
+function closeOTXDialog() {
+  document.getElementById('otx-key-input').value='';
+  document.getElementById('otx-modal').classList.remove('visible');
+}
+
+function saveOTXKey() {
+  var btn=document.getElementById('btn-otx-save');
+  var message=document.getElementById('otx-message');
+  btn.disabled=true; message.textContent='Checking key...';
+  window.warroom.otxSaveKey(document.getElementById('otx-key-input').value).then(function(result) {
+    btn.disabled=false;
+    if (result.saved) { closeOTXDialog(); log('OTX key saved','ok'); fetchOTX(); return; }
+    message.textContent = result.reason==='format'
+      ? "That doesn't look like an OTX key. It should be 64 letters and numbers."
+      : "AlienVault didn't accept that key. Copy it again and retry.";
+  }).catch(function() { btn.disabled=false; message.textContent="The key couldn't be saved. Try again."; });
+}
+
+document.getElementById('btn-otx-key').addEventListener('click', openOTXDialog);
+document.getElementById('btn-otx-save').addEventListener('click', saveOTXKey);
+document.getElementById('btn-otx-get').addEventListener('click', function(){ window.warroom.otxOpenKeyPage(); });
+document.getElementById('btn-otx-skip').addEventListener('click', function(){ window.warroom.otxSkip(); closeOTXDialog(); });
+document.getElementById('otx-key-input').addEventListener('keydown', function(e){ if (e.key==='Enter') saveOTXKey(); });
+
 // ── ClamAV check ──────────────────────────────────────────────────────────
 function checkClamAV() {
   window.warroom.checkClamAV().then(function(result) {
@@ -788,6 +855,7 @@ resizeCanvases();
 requestAnimationFrame(drawRadar);
 checkClamAV();
 loadMap();
+window.warroom.otxStatus().then(function(s){ if (!s.hasKey && !s.skipped) openOTXDialog(); });
 fetchOTX();
 setInterval(fetchOTX, 5*60*1000);
 setInterval(function(){if(state.mapBlips.length<60)spawnRandomGlobalBlip(['intel']);},4000);
