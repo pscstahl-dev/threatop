@@ -1,6 +1,6 @@
 {
   "name": "threatop-screensaver",
-  "version": "0.1.0",
+  "version": "0.1.2",
   "description": "Threat-Op — War Room screensaver",
   "main": "src/main/main.js",
   "scripts": {
@@ -24,7 +24,9 @@
       {
         "from": "clamav-bin/",
         "to": "clamav-bin",
-        "filter": ["**/*"]
+        "filter": [
+          "**/*"
+        ]
       }
     ]
   }

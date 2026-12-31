@@ -4,6 +4,7 @@ const { app, BrowserWindow, ipcMain, screen, powerSaveBlocker } = require('elect
 const path = require('path');
 const { spawn, execSync } = require('child_process');
 const fs = require('fs');
+const otx = require('./otx');
 
 let mainWindow;
 let activeScan = null;
@@ -181,6 +182,7 @@ function startBackgroundScan() {
   });
 }
 
+ipcMain.handle('otx-fetch', () => otx.fetchPulses(10));
 ipcMain.on('exit-screensaver', () => exitScreensaver());
 
 app.whenReady().then(createWindow);

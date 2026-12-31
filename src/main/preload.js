@@ -16,6 +16,12 @@ contextBridge.exposeInMainWorld('warroom', {
   restoreFile:          (opts)   => ipcRenderer.invoke('restore-file', opts),
   openQuarantineFolder: ()       => ipcRenderer.invoke('open-quarantine-folder'),
 
+  otxStatus:            ()       => ipcRenderer.invoke('otx-status'),
+  otxFetch:             ()       => ipcRenderer.invoke('otx-fetch'),
+  otxSaveKey:           (key)    => ipcRenderer.invoke('otx-save-key', key),
+  otxSkip:              ()       => ipcRenderer.invoke('otx-skip'),
+  otxOpenKeyPage:       ()       => ipcRenderer.invoke('otx-open-key-page'),
+
   onScanEvent: (callback) => {
     const handler = (_event, data) => callback(data);
     ipcRenderer.on('scan-event', handler);

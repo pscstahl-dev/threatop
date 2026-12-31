@@ -5,6 +5,7 @@ const path = require('path');
 const { spawn, exec } = require('child_process');
 const fs = require('fs');
 const os = require('os');
+const otx = require('./otx');
 
 // ── Platform helpers ───────────────────────────────────────────────────────
 const IS_WIN   = process.platform === 'win32';
@@ -190,6 +191,29 @@ ipcMain.handle('restore-file', async (event, { quarantinePath, originalPath }) =
     });
   });
 });
+
+// ── OTX threat intel ───────────────────────────────────────────────────────
+ipcMain.handle('otx-status', () => {
+  const { key, skipped } = otx.readSettings();
+  return { hasKey: !!key, skipped: !!skipped };
+});
+
+ipcMain.handle('otx-fetch', () => otx.fetchPulses(20));
+
+ipcMain.handle('otx-save-key', async (event, value) => {
+  const key = String(value || '').trim();
+  if (!/^[0-9a-f]{64}$/i.test(key)) return { saved: false, reason: 'format' };
+  const check = await otx.fetchPulses(1, key);
+  if (check.reason === 'rejected') return { saved: false, reason: 'rejected' };
+  otx.writeSettings({ key });
+  return { saved: true };
+});
+
+ipcMain.handle('otx-skip', () => {
+  if (!otx.readSettings().key) otx.writeSettings({ skipped: true });
+});
+
+ipcMain.handle('otx-open-key-page', () => shell.openExternal('https://otx.alienvault.com/api'));
 
 // ── Scan ───────────────────────────────────────────────────────────────────
 let activeScan  = null;
