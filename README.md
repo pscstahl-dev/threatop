@@ -62,8 +62,9 @@ Threat-Op is a military-themed cybersecurity desktop application and screensaver
 
 ### Requirements
 - Windows 10/11
-- Node.js (LTS)
-- ClamAV for Windows
+- Node.js (LTS), only to run or build from source
+
+The Windows installers include ClamAV. The first launch downloads the virus definitions, which takes a few minutes.
 
 ### Add your free OTX key
 
@@ -74,7 +75,7 @@ Live threat intel uses your own AlienVault OTX key. Threat-Op asks for it the fi
 
 The key is saved only on your computer. The screensaver uses the same key. To change it later, click **OTX key** in the app. Scanning works without a key.
 
-### Install ClamAV
+### Install ClamAV (only when running from source)
 ```powershell
 # Option A: Direct download
 # Download from https://www.clamav.net/downloads
@@ -94,6 +95,7 @@ npm start
 
 ### Build installer
 ```powershell
+./scripts/get-clamav.ps1
 npm run build
 # Installer created in dist/
 ```

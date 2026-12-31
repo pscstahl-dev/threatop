@@ -6,6 +6,7 @@ const { spawn, exec } = require('child_process');
 const fs = require('fs');
 const os = require('os');
 const otx = require('./otx');
+const clamav = require('./clamav');
 
 // ── Platform helpers ───────────────────────────────────────────────────────
 const IS_WIN   = process.platform === 'win32';
@@ -52,8 +53,6 @@ app.on('window-all-closed', () => { if (process.platform !== 'darwin') app.quit(
 app.on('activate', () => { if (BrowserWindow.getAllWindows().length === 0) createWindow(); });
 
 // ── ClamAV detection ───────────────────────────────────────────────────────
-const CLAMAV_WIN_DIR = 'C:\\ClamAV';
-
 function findClamAV() {
   if (IS_LINUX) {
     const linuxPaths = [
@@ -67,52 +66,7 @@ function findClamAV() {
     return { clamscan: 'clamscan' };
   }
 
-  const installedPath = path.join(CLAMAV_WIN_DIR, 'clamscan.exe');
-  if (fs.existsSync(installedPath)) return { clamscan: installedPath };
-
-  const bundledDir = path.join(process.resourcesPath || path.join(__dirname, '../../'), 'clamav-bin');
-  const bundledPath = path.join(bundledDir, 'clamscan.exe');
-  if (fs.existsSync(bundledPath)) {
-    installBundledClamAV(bundledDir);
-    return { clamscan: bundledPath };
-  }
-
-  const winPaths = [
-    'C:\\Program Files\\ClamAV\\clamscan.exe',
-    'C:\\Program Files (x86)\\ClamAV\\clamscan.exe',
-    path.join(os.homedir(), 'scoop', 'apps', 'clamav', 'current', 'clamscan.exe'),
-  ];
-  for (const p of winPaths) {
-    if (fs.existsSync(p)) return { clamscan: p };
-  }
-  return { clamscan: 'clamscan' };
-}
-
-function installBundledClamAV(bundledDir) {
-  if (!IS_WIN) return;
-  try {
-    if (!fs.existsSync(CLAMAV_WIN_DIR)) {
-      fs.mkdirSync(CLAMAV_WIN_DIR, { recursive: true });
-    }
-    const { execSync } = require('child_process');
-    execSync(`xcopy "${bundledDir}\\*" "${CLAMAV_WIN_DIR}\\" /E /I /Y /Q`, { windowsHide: true });
-
-    const freshclam = path.join(CLAMAV_WIN_DIR, 'freshclam.exe');
-    const conf      = path.join(CLAMAV_WIN_DIR, 'freshclam.conf');
-    if (!fs.existsSync(conf)) {
-      const sampleConf = path.join(CLAMAV_WIN_DIR, 'conf_examples', 'freshclam.conf.sample');
-      if (fs.existsSync(sampleConf)) {
-        let content = fs.readFileSync(sampleConf, 'utf8');
-        content = content.replace(/^Example/m, '#Example');
-        fs.writeFileSync(conf, content);
-      }
-    }
-    if (fs.existsSync(freshclam)) {
-      spawn(freshclam, [], { windowsHide: true, detached: true }).unref();
-    }
-  } catch (e) {
-    console.log('ClamAV install error:', e.message);
-  }
+  return { clamscan: clamav.findClamAV() };
 }
 
 // ── Quarantine ─────────────────────────────────────────────────────────────
@@ -232,7 +186,14 @@ ipcMain.handle('check-clamav', async () => {
   return new Promise((resolve) => {
     exec(`"${clamscan}" --version`, (err, stdout) => {
       if (err) resolve({ found: false });
-      else resolve({ found: true, version: stdout.trim().split('\n')[0] });
+      else {
+        if (IS_WIN) clamav.keepDefinitionsCurrent(clamscan);
+        resolve({
+          found: true,
+          ready: !IS_WIN || clamav.definitionsReady(clamscan),
+          version: stdout.trim().split('\n')[0],
+        });
+      }
     });
   });
 });
@@ -369,13 +330,6 @@ ipcMain.handle('update-definitions', async () => {
       proc.on('close', code => resolve({ success: code === 0, log }));
     });
   } else {
-    const freshclam = path.join(CLAMAV_WIN_DIR, 'freshclam.exe');
-    return new Promise((resolve) => {
-      const proc = spawn(freshclam, [], { windowsHide: true });
-      let log = '';
-      proc.stdout.on('data', d => { log += d.toString(); });
-      proc.stderr.on('data', d => { log += d.toString(); });
-      proc.on('close', code => resolve({ success: code === 0, log }));
-    });
+    return clamav.runFreshclam();
   }
 });

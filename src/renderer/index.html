@@ -710,6 +710,7 @@ function handleScanEvent(ev) {
     if (state.scanUnsubscribe){state.scanUnsubscribe();state.scanUnsubscribe=null;}
     var banner=document.getElementById('complete-banner'); banner.classList.add('visible');
     if (ev.threatCount>0){banner.className='complete-banner visible threat-found';banner.textContent='SCAN COMPLETE - '+ev.threatCount+' THREAT'+(ev.threatCount>1?'S':'')+' FOUND';log('Scan complete: '+ev.fileCount+' files, '+ev.threatCount+' THREATS','threat');}
+    else if (ev.fileCount===0){banner.className='complete-banner visible threat-found';banner.textContent='SCAN DID NOT CHECK ANY FILES';log('No files were checked. This is not an all clear','error');}
     else{banner.className='complete-banner visible';banner.textContent='SCAN COMPLETE - ALL CLEAR - '+ev.fileCount+' FILES';log('Scan complete: '+ev.fileCount+' files - all clear','info');}
   } else if (ev.type==='error') {
     if (ev.message&&ev.message.indexOf('WARNING')<0&&ev.message.trim()) log(ev.message.trim(),'error');
@@ -835,7 +836,12 @@ document.getElementById('otx-key-input').addEventListener('keydown', function(e)
 // ── ClamAV check ──────────────────────────────────────────────────────────
 function checkClamAV() {
   window.warroom.checkClamAV().then(function(result) {
-    if (result.found) {
+    if (result.found && !result.ready) {
+      document.getElementById('clam-version').textContent='Downloading virus definitions...';
+      if (!state.waitingForDefinitions) log('Downloading virus definitions. The first time takes a few minutes','info');
+      state.waitingForDefinitions=true;
+      setTimeout(checkClamAV, 5000);
+    } else if (result.found) {
       document.getElementById('clam-dot').className='clam-dot online';
       document.getElementById('clam-version').textContent=result.version||'ClamAV ready';
       state.clamAvailable=true;
