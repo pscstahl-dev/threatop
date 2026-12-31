@@ -3,7 +3,7 @@
 $ErrorActionPreference = 'Stop'
 $ProgressPreference = 'SilentlyContinue'
 $version = '1.5.4'
-$sha256  = 'PENDING'
+$sha256  = '0D9E0228B2674137EA1A2853566C98A0278AD52AB2582C3D6DBD75373848C395'
 
 $root = Split-Path $PSScriptRoot
 $zip  = Join-Path ([IO.Path]::GetTempPath()) "clamav-$version.zip"
