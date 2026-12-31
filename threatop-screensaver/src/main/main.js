@@ -2,9 +2,10 @@
 
 const { app, BrowserWindow, ipcMain, screen, powerSaveBlocker } = require('electron');
 const path = require('path');
-const { spawn, execSync } = require('child_process');
+const { spawn } = require('child_process');
 const fs = require('fs');
 const otx = require('./otx');
+const clamav = require('./clamav');
 
 let mainWindow;
 let activeScan = null;
@@ -19,47 +20,6 @@ const isPreview = args.some(a => a.toLowerCase().startsWith('/p'));
 const isConfigure = args.some(a => a.toLowerCase().startsWith('/c'));
 
 if (isConfigure) app.quit();
-
-// ── ClamAV ────────────────────────────────────────────────────────────────
-const CLAMAV_INSTALL_DIR = 'C:\\ClamAV';
-
-function findClamAV() {
-  const installedPath = path.join(CLAMAV_INSTALL_DIR, 'clamscan.exe');
-  if (fs.existsSync(installedPath)) return installedPath;
-
-  const bundledDir = path.join(process.resourcesPath || path.join(__dirname, '../../'), 'clamav-bin');
-  const bundledPath = path.join(bundledDir, 'clamscan.exe');
-  if (fs.existsSync(bundledPath)) {
-    installBundledClamAV(bundledDir);
-    return bundledPath;
-  }
-
-  return 'clamscan';
-}
-
-function installBundledClamAV(bundledDir) {
-  try {
-    if (!fs.existsSync(CLAMAV_INSTALL_DIR)) {
-      fs.mkdirSync(CLAMAV_INSTALL_DIR, { recursive: true });
-    }
-    execSync(`xcopy "${bundledDir}\\*" "${CLAMAV_INSTALL_DIR}\\" /E /I /Y /Q`, { windowsHide: true });
-    const freshclam = path.join(CLAMAV_INSTALL_DIR, 'freshclam.exe');
-    const conf = path.join(CLAMAV_INSTALL_DIR, 'freshclam.conf');
-    if (!fs.existsSync(conf)) {
-      const sampleConf = path.join(CLAMAV_INSTALL_DIR, 'conf_examples', 'freshclam.conf.sample');
-      if (fs.existsSync(sampleConf)) {
-        let confContent = fs.readFileSync(sampleConf, 'utf8');
-        confContent = confContent.replace(/^Example/m, '#Example');
-        fs.writeFileSync(conf, confContent);
-      }
-    }
-    if (fs.existsSync(freshclam)) {
-      spawn(freshclam, [], { windowsHide: true, detached: true }).unref();
-    }
-  } catch (e) {
-    console.log('ClamAV install error:', e.message);
-  }
-}
 
 function exitScreensaver(threat) {
   if (mouseInterval) { clearInterval(mouseInterval); mouseInterval = null; }
@@ -148,7 +108,12 @@ function createWindow() {
 }
 
 function startBackgroundScan() {
-  const clamscan = findClamAV();
+  const clamscan = clamav.findClamAV();
+  clamav.keepDefinitionsCurrent(clamscan);
+  if (!clamav.definitionsReady(clamscan)) {
+    setTimeout(startBackgroundScan, 10 * 1000);
+    return;
+  }
   const scanArgs = ['--recursive', '--no-summary', '--stdout', 'C:\\Users'];
   const proc = spawn(clamscan, scanArgs, { windowsHide: true });
   activeScan = proc;

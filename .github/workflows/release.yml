@@ -20,14 +20,31 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
+      - name: Add ClamAV
+        run: ./scripts/get-clamav.ps1
+
       - name: Build Windows installer
         run: npm run build -- --publish never
+
+      - name: Build screensaver installer
+        working-directory: threatop-screensaver
+        run: |
+          npm ci
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          npm run build -- --publish never
+
+      - name: Test the installers
+        timeout-minutes: 15
+        run: ./scripts/test-installers.ps1
 
       - name: Upload Windows installer
         uses: actions/upload-artifact@v4
         with:
           name: windows-installer
-          path: dist/*.exe
+          path: |
+            dist/*.exe
+            threatop-screensaver/dist/*.exe
+          if-no-files-found: error
 
   build-linux:
     runs-on: ubuntu-latest
@@ -76,7 +93,7 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           files: |
-            artifacts/windows/*.exe
+            artifacts/windows/**/*.exe
             artifacts/linux/*.AppImage
             artifacts/linux/*.deb
           generate_release_notes: true
